@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qahwa Hunt — 8-Player Prop Hunt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating HUD while playing -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-roster" id="hud-roster"></div>
+
+      <div class="hud-center-bar">
+        <div class="phase-pill" id="phase-pill">HIDING</div>
+        <div class="timer-display" id="timer-display">0:25</div>
+        <div class="round-chip" id="round-chip">Round 1</div>
+        <div class="auto-taunt-chip hidden" id="auto-taunt-chip">♪ 0s</div>
+      </div>
+
+      <div class="hud-actions">
+        <div class="hp-pill hidden" id="hunter-ammo-pill">
+          <span class="hp-label">AMMO</span>
+          <span class="hp-val" id="hunter-ammo-val">50</span>
+        </div>
+        <div class="hp-pill hidden" id="hunter-hp-pill">
+          <span class="hp-label">HP</span>
+          <div class="hp-track"><div class="hp-fill" id="hunter-hp-fill"></div></div>
+          <span class="hp-val" id="hunter-hp-val">100</span>
+        </div>
+        <div class="role-badge" id="role-badge">PROP</div>
+        <button class="icon-btn" id="music-btn" title="Toggle Music Only">🎵</button>
+        <button class="icon-btn" id="mute-btn" title="Toggle All Sound">🔊</button>
+        <button class="icon-btn" id="leave-btn" title="Leave Room">✕</button>
+      </div>
+    </div>
+
+    <div id="tag-feed" class="tag-feed"></div>
+
+    <div id="crosshair" class="crosshair">
+      <span class="ch-dot"></span>
+    </div>
+
+    <div id="prompt-pill" class="prompt-pill hidden"></div>
+
+    <div class="hud-bottom">
+      <div class="spectator-bar hidden" id="spectator-bar">
+        <button class="spec-btn" id="spec-prev-btn" title="Previous player">←</button>
+        <img id="spec-avatar" src="" alt="" />
+        <div class="spec-info">
+          <span class="spec-label">SPECTATING</span>
+          <strong id="spec-name">—</strong>
+        </div>
+        <button class="spec-btn" id="spec-next-btn" title="Next player">→</button>
+      </div>
+      <div class="controls-strip" id="controls-strip"></div>
+      <button class="taunt-btn hidden" id="taunt-btn" title="Random Taunt (F)">♪ Taunt [F]</button>
+      <button class="taunt-btn hidden" id="hang-btn" title="Hang on Wall (H)" style="background:linear-gradient(135deg,#239c80,#1e56a8);color:#fff;">🖼 Hang [H]</button>
+      <div class="emote-bar hidden" id="taunt-sound-bar">
+        <button type="button" class="emote-btn" data-taunt="0" title="Taunt 1">♪ 1</button>
+        <button type="button" class="emote-btn" data-taunt="1" title="Taunt 2">♪ 2</button>
+        <button type="button" class="emote-btn" data-taunt="2" title="Taunt 3">♪ 3</button>
+        <button type="button" class="emote-btn" data-taunt="3" title="Taunt 4">♪ 4</button>
+        <button type="button" class="emote-btn" data-taunt="4" title="Taunt 5">♪ 5</button>
+      </div>
+      <div class="status-chip hidden" id="lock-chip">LOCKED</div>
+    </div>
+
+    <div id="damage-flash" class="damage-flash"></div>
+
+    <div id="pointer-hint" class="pointer-hint hidden">
+      Click anywhere on the street to capture mouse &amp; play
+    </div>
+  </div>
+
+  <!-- Hunter Blindfold during Hiding Phase -->
+  <div id="blindfold-overlay" class="blindfold-overlay hidden">
+    <div class="blindfold-card">
+      <div class="eyebrow">HIDE PHASE</div>
+      <h2>Props are hiding in the street!</h2>
+      <p>Sip your mint tea inside the café. You're released in…</p>
+      <div class="big-countdown" id="blindfold-countdown">25</div>
+    </div>
+  </div>
+
+  <!-- Main Lobby / Menu Overlay -->
+  <div id="menu-overlay" class="menu-overlay">
+    <div class="menu-card">
+      <div class="menu-audio-bar">
+        <button type="button" class="icon-btn menu-icon-btn" id="menu-music-btn" title="Toggle Music Only">🎵</button>
+        <button type="button" class="icon-btn menu-icon-btn" id="menu-mute-btn" title="Toggle All Sound">🔊</button>
+      </div>
+      <div class="brand-header">
+        <span class="brand-tag">8-PLAYER ONLINE PROP HUNT</span>
+        <h1>Qahwa <span>Hunt</span></h1>
+        <p class="subtitle">Hide as a karantika tray, scooter, or mint tea table with your squad.</p>
+      </div>
+
+      <!-- Step 1: Pick prebuilt character or Custom -->
+      <section class="panel-section">
+        <div class="section-label">1. Choose Your Character</div>
+        <div class="character-grid" id="character-grid"></div>
+        <div class="custom-char-row" id="custom-char-row">
+          <button type="button" class="btn btn-small custom-toggle-btn" id="custom-char-btn">+ Custom Name</button>
+          <div class="custom-char-fields hidden" id="custom-char-fields">
+            <input id="custom-name-input" type="text" maxlength="16" placeholder="Enter your name" autocomplete="off" />
+            <div class="color-swatches" id="color-swatches">
+              <button type="button" class="swatch active" data-color="#c85a32" style="background:#c85a32" title="Terracotta"></button>
+              <button type="button" class="swatch" data-color="#1e4fa8" style="background:#1e4fa8" title="Cobalt"></button>
+              <button type="button" class="swatch" data-color="#239c80" style="background:#239c80" title="Mint"></button>
+              <button type="button" class="swatch" data-color="#e0a526" style="background:#e0a526" title="Ochre"></button>
+              <button type="button" class="swatch" data-color="#8b4fa8" style="background:#8b4fa8" title="Plum"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Create / Join / Practice (when not in lobby) -->
+      <section id="entry-controls" class="panel-section">
+        <div class="section-label">2. Choose Map &amp; Play</div>
+        <div class="map-picker" id="entry-map-picker">
+          <button type="button" class="map-chip active" data-map="street">La Rue du Café</button>
+          <button type="button" class="map-chip" data-map="karantika">Karantika Shop</button>
+          <button type="button" class="map-chip" data-map="superette">Supérette</button>
+          <button type="button" class="map-chip" data-map="tabac">Bureau de Tabac</button>
+          <button type="button" class="map-chip" data-map="cyber">Cyber Café</button>
+          <button type="button" class="map-chip" data-map="billard">Sala ta3 Billard</button>
+          <button type="button" class="map-chip" data-map="jeux">Salon de Jeux</button>
+          <button type="button" class="map-chip" data-map="hafaf">El 7afaf</button>
+          <button type="button" class="map-chip" data-map="ghaba">El Ghaba</button>
+          <button type="button" class="map-chip" data-map="swamp">El Moustan9a3</button>
+        </div>
+        <div class="entry-actions">
+          <button id="create-room-btn" class="btn btn-primary">Create Room</button>
+          <div class="join-box">
+            <input id="room-code-input" type="text" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false" />
+            <button id="join-room-btn" class="btn btn-secondary">Join</button>
+          </div>
+          <button id="solo-btn" class="btn btn-ghost">Solo Practice</button>
+        </div>
+        <div id="net-status" class="net-status"></div>
+      </section>
+
+      <!-- Active Lobby Panel -->
+      <section id="lobby-panel" class="panel-section hidden">
+        <div class="lobby-top">
+          <div>
+            <div class="section-label">Room Code</div>
+            <div class="room-code-row">
+              <span class="room-code-value" id="room-code-value">-----</span>
+              <button id="copy-link-btn" class="btn btn-small">Copy Invite Link</button>
+            </div>
+          </div>
+          <div class="lobby-count" id="lobby-count">1 / 8 Players</div>
+        </div>
+
+        <div class="lobby-players" id="lobby-players"></div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Map</span>
+          <div class="map-picker" id="lobby-map-picker">
+            <button type="button" class="map-chip active" data-map="street">La Rue du Café</button>
+            <button type="button" class="map-chip" data-map="karantika">Karantika Shop</button>
+            <button type="button" class="map-chip" data-map="superette">Supérette</button>
+            <button type="button" class="map-chip" data-map="tabac">Bureau de Tabac</button>
+            <button type="button" class="map-chip" data-map="cyber">Cyber Café</button>
+            <button type="button" class="map-chip" data-map="billard">Sala ta3 Billard</button>
+            <button type="button" class="map-chip" data-map="jeux">Salon de Jeux</button>
+            <button type="button" class="map-chip" data-map="hafaf">El 7afaf</button>
+            <button type="button" class="map-chip" data-map="ghaba">El Ghaba</button>
+            <button type="button" class="map-chip" data-map="swamp">El Moustan9a3</button>
+          </div>
+        </div>
+
+        <label class="lobby-option" for="hp-penalty-toggle">
+          <input type="checkbox" id="hp-penalty-toggle" checked />
+          <span class="opt-text">
+            <strong>Wrong-guess HP penalty</strong>
+            <small>Hunter starts with 100 HP and loses 20 HP per missed shot</small>
+          </span>
+        </label>
+
+        <label class="lobby-option" for="two-hunters-toggle">
+          <input type="checkbox" id="two-hunters-toggle" />
+          <span class="opt-text">
+            <strong>2 Hunters mode</strong>
+            <small>Assigns 2 Hunters each round when 3+ players are in the room</small>
+          </span>
+        </label>
+
+        <label class="lobby-option" for="disable-rude-taunt-toggle">
+          <input type="checkbox" id="disable-rude-taunt-toggle" />
+          <span class="opt-text">
+            <strong>Disable rude taunt</strong>
+            <small>Skips the first taunt clip so only clean taunts play</small>
+          </span>
+        </label>
+
+        <label class="lobby-option" for="taunt-particles-toggle">
+          <input type="checkbox" id="taunt-particles-toggle" checked />
+          <span class="opt-text">
+            <strong>Taunt stars / particles</strong>
+            <small>Show golden sparkles above survivors when they taunt</small>
+          </span>
+        </label>
+
+        <label class="lobby-option" for="disable-prop-sprint-toggle">
+          <input type="checkbox" id="disable-prop-sprint-toggle" />
+          <span class="opt-text">
+            <strong>Disable survivor sprint</strong>
+            <small>Survivors walk at normal speed (no Shift sprint)</small>
+          </span>
+        </label>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Match Length</span>
+          <div class="map-picker" id="rounds-picker">
+            <button type="button" class="map-chip active" data-rounds="3">3 Rounds</button>
+            <button type="button" class="map-chip" data-rounds="5">5 Rounds</button>
+            <button type="button" class="map-chip" data-rounds="0">Endless</button>
+          </div>
+        </div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Hunter Bullets</span>
+          <div class="slider-control">
+            <input type="range" id="ammo-slider" min="1" max="500" value="50" />
+            <span class="slider-val" id="ammo-slider-val">50</span>
+          </div>
+        </div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Reload Time</span>
+          <div class="slider-control">
+            <input type="range" id="reload-slider" min="0.5" max="5" step="0.1" value="0.5" />
+            <span class="slider-val" id="reload-slider-val">0.5s</span>
+          </div>
+        </div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Prep Time</span>
+          <div class="slider-control">
+            <input type="range" id="prep-slider" min="5" max="60" value="25" />
+            <span class="slider-val" id="prep-slider-val">25s</span>
+          </div>
+        </div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Auto Taunt</span>
+          <div class="slider-control">
+            <input type="range" id="auto-taunt-slider" min="0" max="60" value="0" />
+            <span class="slider-val" id="auto-taunt-slider-val">OFF</span>
+          </div>
+        </div>
+
+        <div class="lobby-map-row">
+          <span class="lobby-map-label">Taunt Cooldown</span>
+          <div class="slider-control">
+            <input type="range" id="taunt-cooldown-slider" min="0" max="30" value="6" />
+            <span class="slider-val" id="taunt-cooldown-slider-val">6s</span>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <div id="lobby-hint" class="lobby-hint">Waiting for host to start…</div>
+          <div class="lobby-btns">
+            <button id="lobby-leave-btn" class="btn btn-ghost">Leave</button>
+            <button id="start-game-btn" class="btn btn-primary hidden">Start Round 1</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Death / Eliminated Scene Overlay -->
+  <div id="death-overlay" class="death-overlay hidden">
+    <div class="death-card">
+      <div class="death-eyebrow" id="death-eyebrow">ELIMINATED</div>
+      <div class="death-matchup">
+        <div class="death-avatar-box victim">
+          <img id="death-victim-avatar" src="" alt="" />
+          <span class="death-x">✕</span>
+        </div>
+      </div>
+      <h2 id="death-title">You Were Caught!</h2>
+      <div class="death-killer-row" id="death-killer-row">
+        <img id="death-killer-avatar" src="" alt="" />
+        <span id="death-killer-text">Tagged by Hunter</span>
+      </div>
+      <p class="death-sub" id="death-sub">Entering Spectator Mode…</p>
+    </div>
+  </div>
+
+  <!-- Final Kill Slow-Motion Cinema Overlay -->
+  <div id="final-kill-overlay" class="final-kill-overlay hidden">
+    <div class="cinema-bar top"></div>
+    <div class="final-kill-banner">
+      <div class="fk-eyebrow">SLOW-MO • FINAL SHOT</div>
+      <div class="fk-matchup">
+        <img id="fk-hunter-avatar" src="" alt="" />
+        <span id="fk-hunter-name">Hunter</span>
+        <span class="fk-arrow">➔</span>
+        <img id="fk-victim-avatar" src="" alt="" />
+        <span id="fk-victim-name">Prop</span>
+      </div>
+    </div>
+    <div class="cinema-bar bottom"></div>
+  </div>
+
+  <!-- Round End Overlay -->
+  <div id="round-end-overlay" class="round-end-overlay hidden">
+    <div class="round-end-card">
+      <div class="eyebrow" id="round-end-eyebrow">ROUND COMPLETE</div>
+      <h2 id="round-end-title">Props Survived!</h2>
+      <p id="round-end-sub">Next Hunter rotates automatically.</p>
+      <div class="scoreboard" id="scoreboard"></div>
+      <div class="round-end-actions">
+        <button id="next-round-btn" class="btn btn-primary">Next Round</button>
+        <button id="view-podium-btn" class="btn btn-secondary">🏆 View Podium</button>
+        <button id="back-lobby-btn" class="btn btn-ghost">Back to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Podium Overlay -->
+  <div id="podium-overlay" class="round-end-overlay hidden">
+    <div class="podium-card">
+      <div class="eyebrow">MATCH COMPLETE</div>
+      <h2>Champions Podium</h2>
+      <div class="podium-stage" id="podium-stage"></div>
+      <div class="podium-rest" id="podium-rest"></div>
+      <div class="round-end-actions">
+        <button id="new-match-btn" class="btn btn-primary">Play Again</button>
+        <button id="podium-lobby-btn" class="btn btn-ghost">Back to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
